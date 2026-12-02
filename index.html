@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6d4aff">
+<title>Kitchen Tracker</title>
+<style>
+  :root {
+    --purple: #6d4aff;
+    --bg: #f4f2fa;
+    --card: #ffffff;
+    --text: #23202e;
+    --muted: #7a7590;
+    --red: #d64541;
+    --amber: #c07d10;
+    --green: #2e9e5b;
+    --border: #e3dff0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 90px;
+  }
+
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--purple);
+    color: #fff;
+    padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+  }
+  header .row { display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 19px; font-weight: 700; letter-spacing: 0.2px; }
+  header .links { display: flex; gap: 14px; }
+  header .links button {
+    background: none; border: none; color: rgba(255,255,255,.85);
+    font-size: 12px; text-decoration: underline; cursor: pointer;
+  }
+
+  .lookup {
+    margin-top: 10px;
+    display: flex; gap: 8px;
+  }
+  .lookup input {
+    flex: 1; border: none; border-radius: 10px;
+    padding: 11px 14px; font-size: 16px;
+    text-transform: uppercase;
+  }
+  .lookup button {
+    border: none; border-radius: 10px; padding: 0 18px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .lookup .go { background: #fff; color: var(--purple); }
+  .lookup .scan { background: rgba(255,255,255,.25); color: #fff; }
+
+  main { max-width: 560px; margin: 0 auto; padding: 14px 16px 0; }
+
+  .tabs {
+    display: flex; background: var(--card); border-radius: 12px;
+    padding: 4px; margin-bottom: 14px; gap: 4px;
+    border: 1px solid var(--border);
+  }
+  .tabs button {
+    flex: 1; border: none; background: none; padding: 10px;
+    border-radius: 9px; font-size: 14px; font-weight: 600;
+    color: var(--muted); cursor: pointer;
+  }
+  .tabs button.active { background: var(--purple); color: #fff; }
+
+  .hint { font-size: 12px; color: var(--muted); margin: -6px 0 12px 4px; }
+
+  ul { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  li.item {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 13px 14px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  li.item.flash { animation: flash 1.2s ease 2; }
+  @keyframes flash { 0%,100% { box-shadow: none; } 50% { box-shadow: 0 0 0 3px var(--purple); } }
+
+  .item .top { display: flex; align-items: baseline; gap: 10px; }
+  .item .id {
+    font-family: ui-monospace, Menlo, monospace; font-weight: 700;
+    font-size: 13px; color: var(--purple);
+    background: #efeaff; border-radius: 6px; padding: 2px 7px;
+    white-space: nowrap;
+  }
+  .item .name { font-weight: 600; font-size: 15px; flex: 1; overflow-wrap: anywhere; }
+  .item .badge { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .badge.ok    { background: #e7f6ee; color: var(--green); }
+  .badge.warn  { background: #fdf1dc; color: var(--amber); }
+  .badge.late  { background: #fde8e7; color: var(--red); }
+  .item .notes { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .item .actions { display: flex; gap: 10px; margin-top: 2px; }
+  .item .actions button {
+    background: none; border: none; font-size: 13px; cursor: pointer;
+    color: var(--purple); padding: 4px 2px; font-weight: 600;
+  }
+  .item .actions button.del { color: var(--muted); }
+
+  .empty { text-align: center; color: var(--muted); font-size: 14px; padding: 40px 20px; line-height: 1.6; }
+  .empty b { color: var(--text); }
+
+  #addBtn {
+    position: fixed; bottom: calc(env(safe-area-inset-bottom) + 18px);
+    left: 50%; transform: translateX(-50%);
+    background: var(--purple); color: #fff; border: none;
+    border-radius: 999px; padding: 14px 30px;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 6px 18px rgba(109,74,255,.4);
+    z-index: 10;
+  }
+
+  #overlay {
+    position: fixed; inset: 0; background: rgba(30,25,45,.55);
+    display: none; z-index: 20; align-items: flex-end; justify-content: center;
+  }
+  #overlay.open { display: flex; }
+  .sheet {
+    background: var(--card); width: 100%; max-width: 560px;
+    border-radius: 20px 20px 0 0; padding: 20px 18px calc(env(safe-area-inset-bottom) + 20px);
+    max-height: 88vh; overflow-y: auto;
+  }
+  .sheet h2 { font-size: 17px; margin-bottom: 14px; }
+  .sheet label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin: 12px 0 5px; }
+  .sheet input, .sheet textarea {
+    width: 100%; border: 1.5px solid var(--border); border-radius: 10px;
+    padding: 11px 12px; font-size: 16px; background: #fbfaff; color: var(--text);
+  }
+  .sheet input:focus, .sheet textarea:focus { outline: none; border-color: var(--purple); }
+  .sheet textarea { resize: vertical; min-height: 56px; font-family: inherit; }
+  .sheet .btns { display: flex; gap: 10px; margin-top: 18px; }
+  .sheet .btns button {
+    flex: 1; border: none; border-radius: 12px; padding: 13px;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .sheet .save { background: var(--purple); color: #fff; }
+  .sheet .cancel { background: #efeaff; color: var(--purple); }
+  .formerror { color: var(--red); font-size: 13px; margin-top: 8px; display: none; }
+
+  #videoWrap { position: fixed; inset: 0; background: #000; z-index: 30; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
+  #videoWrap.open { display: flex; }
+  #videoWrap video { width: 100vw; max-height: 70vh; object-fit: cover; }
+  #videoWrap button { background: #fff; border: none; border-radius: 999px; padding: 12px 26px; font-size: 15px; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<noscript>
+  <div style="background:#d64541;color:#fff;padding:16px;font-family:sans-serif;">
+    <b>JavaScript is turned off.</b> This page is being shown in a preview
+    (e.g. the iPhone Files/email viewer), which blocks scripts.
+    Open this file in a real browser — see the setup notes sent with it.
+  </div>
+</noscript>
+
+<header>
+  <div class="row">
+    <h1>🧊 Kitchen Tracker</h1>
+    <div class="links">
+      <button id="exportBtn">Backup</button>
+      <button id="importBtn">Import</button>
+      <input type="file" id="importFile" accept="application/json" hidden>
+    </div>
+  </div>
+  <div class="lookup">
+    <input id="lookupId" placeholder="LABEL ID  (e.g. F-007)" autocapitalize="characters" autocomplete="off">
+    <button class="go" id="lookupGo">Open</button>
+    <button class="scan" id="scanBtn">📷 Scan</button>
+  </div>
+</header>
+
+<main>
+  <div class="tabs">
+    <button id="tabFreezer" class="active">❄️ Freezer</button>
+    <button id="tabPantry">🥫 Pantry</button>
+  </div>
+  <p class="hint" id="tabHint"></p>
+  <ul id="list"></ul>
+  <div class="empty" id="emptyMsg"></div>
+</main>
+
+<button id="addBtn">＋ Add item</button>
+
+<div id="overlay">
+  <div class="sheet">
+    <h2 id="sheetTitle">Add freezer item</h2>
+    <label>Label ID (what's printed on your QR label)</label>
+    <input id="fId" autocapitalize="characters" autocomplete="off" placeholder="F-001">
+    <label>What's inside</label>
+    <input id="fName" autocomplete="off" placeholder="Chili, 2 portions">
+    <label id="fDateLabel">Date frozen</label>
+    <input id="fDate" type="date">
+    <label>Notes (optional)</label>
+    <textarea id="fNotes" placeholder="Reheat instructions, allergens…"></textarea>
+    <div class="formerror" id="formError"></div>
+    <div class="btns">
+      <button class="cancel" id="fCancel">Cancel</button>
+      <button class="save" id="fSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="videoWrap">
+  <video id="video" playsinline muted></video>
+  <button id="stopScan">Close scanner</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var STORE_KEY = "kitchenTracker.v1";
+  var PANTRY_WARN_DAYS = 7;
+  var FREEZER_WARN_DAYS = 92; // ~3 months
+
+  var state = { freezer: [], pantry: [] };
+  var activeTab = "freezer";
+  var editingItem = null; // null = new item, {} = editing existing
+
+  // ---------- storage (safe even in private browsing) ----------
+  function storageOk() {
+    try {
+      localStorage.setItem("__kt_test", "1");
+      localStorage.removeItem("__kt_test");
+      return true;
+    } catch (e) { return false; }
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.freezer)) state.freezer = parsed.freezer;
+        if (Array.isArray(parsed.pantry)) state.pantry = parsed.pantry;
+      }
+    } catch (e) { /* corrupted data -> start fresh */ }
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    } catch (e) {
+      alert("Couldn't save to this device's storage (private browsing mode?\“).\n" +
+            "Records will be lost when you close the page — use Backup to keep a copy.");
+    }
+  }
+
+  // ---------- helpers ----------
+  function norm(id) { return String(id || "").trim().toUpperCase().replace(/\s+/g, ""); }
+  function todayStr() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+  function daysFromToday(dateStr) {
+    var d = new Date(dateStr + "T00:00:00");
+    var t = new Date(todayStr() + "T00:00:00");
+    return Math.round((d - t) / 86400000);
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function nextId(tab) {
+    var prefix = tab === "freezer" ? "F-" : "P-";
+    var n = 1;
+    state[tab].forEach(function (it) {
+      var m = /^([FP])-0*(\d+)$/.exec(norm(it.id));
+      if (m && Number(m[2]) >= n) n = Number(m[2]) + 1;
+    });
+    return prefix + String(n).padStart(3, "0");
+  }
+
+  // ---------- rendering ----------
+  function badgeFor(tab, dateStr) {
+    var d = daysFromToday(dateStr);
+    if (tab === "pantry") {
+      if (d < 0) return { cls: "late", text: "⚠️ Expired " + (-d) + "d ago" };
+      if (d === 0) return { cls: "warn", text: "Use today!" };
+      if (d <= PANTRY_WARN_DAYS) return { cls: "warn", text: d + "d left" };
+      return { cls: "ok", text: d + "d left" };
+    }
+    // freezer: dateStr is the frozen date, d <= 0
+    var inFreezer = -d;
+    if (inFreezer > FREEZER_WARN_DAYS) return { cls: "warn", text: "In freezer " + inFreezer + "d (3+ mo)" };
+    return { cls: "ok", text: "Frozen " + inFreezer + "d ago" };
+  }
+
+  function render() {
+    var list = document.getElementById("list");
+    var emptyMsg = document.getElementById("emptyMsg");
+    document.getElementById("tabFreezer").classList.toggle("active", activeTab === "freezer");
+    document.getElementById("tabPantry").classList.toggle("active", activeTab === "pantry");
+    document.getElementById("tabHint").textContent = activeTab === "freezer"
+      ? "Sorted oldest-first. Labels are permanent — when a container is emptied, just edit its record."
+      : "Sorted by soonest use-by date. Labels are permanent — when a jar runs out, just edit its record.";
+    document.getElementById("addBtn").textContent = activeTab === "freezer" ? "＋ Add freezer item" : "＋ Add pantry item";
+
+    var items = state[activeTab].slice();
+    items.sort(function (a, b) { return a.date.localeCompare(b.date); });
+
+    list.innerHTML = "";
+    emptyMsg.style.display = items.length ? "none" : "block";
+    emptyMsg.innerHTML = activeTab === "freezer"
+      ? "Nothing in the freezer yet.<br><b>Print a label, e.g. “F-001”</b>, stick it on the container,<br>then tap ＋ Add and match the ID."
+      : "No pantry items yet.<br><b>Print a label, e.g. “P-001”</b>, stick it on the container,<br>then tap ＋ Add and match the ID.";
+
+    items.forEach(function (it) {
+      var b = badgeFor(activeTab, it.date);
+      var li = document.createElement("li");
+      li.className = "item";
+      li.dataset.id = norm(it.id);
+      li.innerHTML =
+        '<div class="top">' +
+          '<span class="id">' + esc(it.id) + '</span>' +
+          '<span class="name">' + esc(it.name) + '</span>' +
+          '<span class="badge ' + b.cls + '">' + b.text + '</span>' +
+        '</div>' +
+        (it.notes ? '<div class="notes">' + esc(it.notes) + '</div>' : '') +
+        '<div class="actions">' +
+          '<button class="edit">✏️ Edit</button>' +
+          '<button class="del">🗑 Remove</button>' +
+        '</div>';
+      li.querySelector(".edit").addEventListener("click", function () { openSheet(activeTab, it); });
+      li.querySelector(".del").addEventListener("click", function () {
+        if (!confirm('Remove "' + it.name + '" (' + it.id + ')?\nThe physical label can stay on the container for reuse.')) return;
+        state[activeTab] = state[activeTab].filter(function (x) { return x !== it; });
+        save(); render();
+      });
+      list.appendChild(li);
+    });
+  }
+
+  function flashItem(id) {
+    var el = document.querySelector('li.item[data-id="' + id.replace(/"/g, "") + '"]');
+    if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("flash"); }
+  }
+
+  // ---------- add/edit sheet ----------
+  function openSheet(tab, item, presetId) {
+    editingItem = item || null;
+    activeTab = tab;
+    render();
+    document.getElementById("sheetTitle").textContent =
+      (item ? "Edit " : "Add ") + (tab === "freezer" ? "freezer" : "pantry") + " item";
+    document.getElementById("fDateLabel").textContent = tab === "freezer" ? "Date frozen" : "Use-by date";
+    document.getElementById("fId").value = item ? item.id : (presetId || nextId(tab));
+    document.getElementById("fName").value = item ? item.name : "";
+    document.getElementById("fDate").value = item ? item.date : todayStr();
+    document.getElementById("fNotes").value = item ? (item.notes || "") : "";
+    document.getElementById("formError").style.display = "none";
+    document.getElementById("overlay").classList.add("open");
+    setTimeout(function () { document.getElementById("fName").focus(); }, 60);
+  }
+  function closeSheet() { document.getElementById("overlay").classList.remove("open"); editingItem = null; }
+
+  document.getElementById("fCancel").addEventListener("click", closeSheet);
+
+  document.getElementById("fSave").addEventListener("click", function () {
+    var id = norm(document.getElementById("fId").value);
+    var name = document.getElementById("fName").value.trim();
+    var date = document.getElementById("fDate").value;
+    var notes = document.getElementById("fNotes").value.trim();
+    var err = document.getElementById("formError");
+
+    if (!id) { err.textContent = "Please enter the label ID."; err.style.display = "block"; return; }
+    if (!name) { err.textContent = "Please say what's inside."; err.style.display = "block"; return; }
+    if (!date) { err.textContent = "Please pick a date."; err.style.display = "block"; return; }
+
+    var clash = state[activeTab].some(function (x) { return norm(x.id) === id && x !== editingItem; });
+    if (clash) {
+      err.textContent = "That ID is already used on a " + activeTab + " item.";
+      err.style.display = "block"; return;
+    }
+
+    if (editingItem) {
+      editingItem.id = id; editingItem.name = name; editingItem.date = date; editingItem.notes = notes;
+    } else {
+      state[activeTab].push({ id: id, name: name, date: date, notes: notes });
+    }
+    save(); closeSheet(); render(); flashItem(id);
+  });
+
+  // ---------- lookup ----------
+  function lookup() {
+    var id = norm(document.getElementById("lookupId").value);
+    if (!id) { document.getElementById("lookupId").focus(); return; }
+    var foundTab = ["freezer", "pantry"].find(function (t) {
+      return state[t].some(function (x) { return norm(x.id) === id; });
+    });
+    if (foundTab) {
+      activeTab = foundTab;
+      render(); flashItem(id);
+    } else {
+      if (confirm('No record for "' + id + '" yet.\nCreate one now?')) {
+        openSheet(activeTab, null, id);
+      }
+    }
+    document.getElementById("lookupId").value = "";
+  }
+  document.getElementById("lookupGo").addEventListener("click", lookup);
+  document.getElementById("lookupId").addEventListener("keydown", function (e) { if (e.key === "Enter") lookup(); });
+
+  // ---------- scanner (built-in barcode detection; graceful fallback elsewhere) ----------
+  var stream = null, scanTimer = null, detector = null;
+  document.getElementById("scanBtn").addEventListener("click", async function () {
+    if (!("BarcodeDetector" in window)) {
+      alert("Live QR scanning needs a browser with built-in barcode support\n" +
+            "(e.g. Chrome on Android — iPhone's Safari doesn't offer it to web pages).\n\n" +
+            "For now: type the label ID (e.g. F-007) and tap Open —\nshort IDs make that nearly as fast.");
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      alert("The camera isn't available here. This happens when the file is opened\n" +
+            "directly from storage instead of through a proper web address.\n\n" +
+            "You can still type the label ID and tap Open.");
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    } catch (err) {
+      alert("Couldn't access the camera (" + err.name + ").\n" +
+            "Check that camera permission is allowed for this page,\n" +
+            "or just type the label ID and tap Open.");
+      return;
+    }
+    var video = document.getElementById("video");
+    video.srcObject = stream;
+    await video.play();
+    document.getElementById("videoWrap").classList.add("open");
+    try {
+      detector = new BarcodeDetector({ formats: ["qr_code"] });
+    } catch (e) { detector = null; }
+    scanTimer = setInterval(async function () {
+      if (!detector) return;
+      try {
+        var codes = await detector.detect(video);
+        if (codes.length) {
+          document.getElementById("lookupId").value = codes[0].rawValue;
+          stopScanning();
+          lookup();
+        }
+      } catch (e) { /* keep scanning */ }
+    }, 400);
+  });
+  function stopScanning() {
+    clearInterval(scanTimer); scanTimer = null;
+    document.getElementById("videoWrap").classList.remove("open");
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+  }
+  document.getElementById("stopScan").addEventListener("click", stopScanning);
+
+  // ---------- tabs & add ----------
+  document.getElementById("tabFreezer").addEventListener("click", function () { activeTab = "freezer"; render(); });
+  document.getElementById("tabPantry").addEventListener("click", function () { activeTab = "pantry"; render(); });
+  document.getElementById("addBtn").addEventListener("click", function () { openSheet(activeTab, null); });
+
+  // ---------- backup / import ----------
+  document.getElementById("exportBtn").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "kitchen-tracker-backup-" + todayStr() + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  document.getElementById("importBtn").addEventListener("click", function () { document.getElementById("importFile").click(); });
+  document.getElementById("importFile").addEventListener("change", function (e) {
+    var f = e.target.files[0];
+    if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var parsed = JSON.parse(r.result);
+        if (!Array.isArray(parsed.freezer) || !Array.isArray(parsed.pantry)) throw new Error("bad format");
+        if (!confirm("Replace current records with the backup?\n(Current: " +
+            state.freezer.length + " freezer, " + state.pantry.length + " pantry items)")) return;
+        state = parsed; save(); render();
+      } catch (err) { alert("That file doesn't look like a Kitchen Tracker backup."); }
+    };
+    r.readAsText(f);
+    e.target.value = "";
+  });
+
+  // ---------- go ----------
+  if (!storageOk()) {
+    alert("This page can't save data in its current context (likely a preview or\n" +
+          "private-browsing window). Open it in a regular browser tab — ideally\n" +
+          "via a hosted web address — so records persist between visits.");
+  }
+  load();
+  render();
+})();
+</script>
+</body>
+</html>
