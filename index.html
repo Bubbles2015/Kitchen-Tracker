@@ -142,6 +142,12 @@
   .sheet .cancel { background: #efeaff; color: var(--purple); }
   .formerror { color: var(--red); font-size: 13px; margin-top: 8px; display: none; }
 
+  .tip {
+    margin: 14px 0 0; background: #efeaff; border-radius: 12px;
+    padding: 12px 14px; font-size: 13px; line-height: 1.55; color: var(--text);
+  }
+  .tip b { color: var(--purple); }
+
   #videoWrap { position: fixed; inset: 0; background: #000; z-index: 30; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
   #videoWrap.open { display: flex; }
   #videoWrap video { width: 100vw; max-height: 70vh; object-fit: cover; }
@@ -182,6 +188,12 @@
   <p class="hint" id="tabHint"></p>
   <ul id="list"></ul>
   <div class="empty" id="emptyMsg"></div>
+  <div class="tip" id="cameraTip">
+    <b>iPhone tip:</b> web pages can't run the camera scanner on iOS, but the
+    <b>Camera app</b> can! Print your QR labels with a web address inside
+    (<span style="font-family:ui-monospace,Menlo,monospace;">…?id=F-001</span>) —
+    scanning one then opens this tracker straight to that container, ready to edit.
+  </div>
 </main>
 
 <button id="addBtn">＋ Add item</button>
@@ -243,7 +255,7 @@
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
     } catch (e) {
-      alert("Couldn't save to this device's storage (private browsing mode?\“).\n" +
+      alert("Couldn't save to this device's storage (private browsing mode?).\n" +
             "Records will be lost when you close the page — use Backup to keep a copy.");
     }
   }
@@ -275,6 +287,18 @@
       if (m && Number(m[2]) >= n) n = Number(m[2]) + 1;
     });
     return prefix + String(n).padStart(3, "0");
+  }
+
+  function findItem(id) {
+    var n = norm(id);
+    var tabs = ["freezer", "pantry"];
+    for (var i = 0; i < tabs.length; i++) {
+      var t = tabs[i];
+      for (var j = 0; j < state[t].length; j++) {
+        if (norm(state[t][j].id) === n) return { tab: t, item: state[t][j] };
+      }
+    }
+    return null;
   }
 
   // ---------- rendering ----------
@@ -343,7 +367,7 @@
   }
 
   // ---------- add/edit sheet ----------
-  function openSheet(tab, item, presetId) {
+  function openSheet(tab, item, presetId, openToEdit) {
     editingItem = item || null;
     activeTab = tab;
     render();
@@ -356,7 +380,12 @@
     document.getElementById("fNotes").value = item ? (item.notes || "") : "";
     document.getElementById("formError").style.display = "none";
     document.getElementById("overlay").classList.add("open");
-    setTimeout(function () { document.getElementById("fName").focus(); }, 60);
+    if (openToEdit) {
+      // Arrived via QR deep link: put focus on the name field immediately
+      setTimeout(function () { document.getElementById("fName").focus(); }, 60);
+    } else {
+      setTimeout(function () { document.getElementById("fName").focus(); }, 60);
+    }
   }
   function closeSheet() { document.getElementById("overlay").classList.remove("open"); editingItem = null; }
 
@@ -388,32 +417,61 @@
   });
 
   // ---------- lookup ----------
-  function lookup() {
+  function lookup(presetFallbackTab) {
     var id = norm(document.getElementById("lookupId").value);
     if (!id) { document.getElementById("lookupId").focus(); return; }
-    var foundTab = ["freezer", "pantry"].find(function (t) {
-      return state[t].some(function (x) { return norm(x.id) === id; });
-    });
-    if (foundTab) {
-      activeTab = foundTab;
+    var hit = findItem(id);
+    if (hit) {
+      activeTab = hit.tab;
       render(); flashItem(id);
     } else {
       if (confirm('No record for "' + id + '" yet.\nCreate one now?')) {
-        openSheet(activeTab, null, id);
+        openSheet(presetFallbackTab || activeTab, null, id);
       }
     }
     document.getElementById("lookupId").value = "";
   }
-  document.getElementById("lookupGo").addEventListener("click", lookup);
+  document.getElementById("lookupGo").addEventListener("click", function () { lookup(); });
   document.getElementById("lookupId").addEventListener("keydown", function (e) { if (e.key === "Enter") lookup(); });
 
-  // ---------- scanner (built-in barcode detection; graceful fallback elsewhere) ----------
+  // ---------- QR deep link support (?id=F-001 or #F-001) ----------
+  function handleDeepLink() {
+    var raw = null;
+    try {
+      var params = new URLSearchParams(window.location.search);
+      raw = params.get("id") || params.get("q");
+      if (!raw && window.location.hash && window.location.hash.length > 1) {
+        raw = decodeURIComponent(window.location.hash.slice(1));
+      }
+    } catch (e) { return; }
+    if (!raw) return;
+    var id = norm(raw);
+    if (!id) return;
+    var hit = findItem(id);
+    if (hit) {
+      activeTab = hit.tab;
+      render();
+      openSheet(hit.tab, hit.item, null, true); // straight into edit mode
+    } else {
+      // Unknown label: offer to register it, guessing tab from the prefix
+      var tab = /^P/.test(id) ? "pantry" : "freezer";
+      openSheet(tab, null, id, true);
+    }
+    // Clean the URL so refreshing doesn't re-trigger the sheet
+    try {
+      window.history.replaceState(null, "", window.location.pathname);
+    } catch (e) { /* file:// contexts may not allow it */ }
+  }
+
+  // ---------- scanner (Android/desktop only; iPhone falls back gracefully) ----------
   var stream = null, scanTimer = null, detector = null;
   document.getElementById("scanBtn").addEventListener("click", async function () {
     if (!("BarcodeDetector" in window)) {
-      alert("Live QR scanning needs a browser with built-in barcode support\n" +
-            "(e.g. Chrome on Android — iPhone's Safari doesn't offer it to web pages).\n\n" +
-            "For now: type the label ID (e.g. F-007) and tap Open —\nshort IDs make that nearly as fast.");
+      alert("Live in-app scanning needs a browser with built-in barcode support\n" +
+            "(Chrome on Android has it — iPhone Safari doesn't offer it to web pages).\n\n" +
+            "Better idea for iPhone: point the Camera app at your label.\n" +
+            "If the QR contains this app's web address (…?id=F-001),\n" +
+            "it opens the tracker straight to that container's record.");
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -442,7 +500,10 @@
       try {
         var codes = await detector.detect(video);
         if (codes.length) {
-          document.getElementById("lookupId").value = codes[0].rawValue;
+          var val = codes[0].rawValue || "";
+          // Accept both plain IDs and full URLs with ?id=
+          var m = /[?&]id=([^&#]+)/.exec(val) || /#([A-Za-z0-9-]+)/.exec(val);
+          document.getElementById("lookupId").value = m ? decodeURIComponent(m[1]) : val;
           stopScanning();
           lookup();
         }
@@ -490,11 +551,11 @@
   // ---------- go ----------
   if (!storageOk()) {
     alert("This page can't save data in its current context (likely a preview or\n" +
-          "private-browsing window). Open it in a regular browser tab — ideally\n" +
-          "via a hosted web address — so records persist between visits.");
+          "private-browsing window). Open it in a regular browser tab so records persist.");
   }
   load();
   render();
+  handleDeepLink();
 })();
 </script>
 </body>
